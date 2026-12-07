@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang='id'>
+<head>
+  <meta charset='UTF-8' />
+  <meta name='viewport' content='width=device-width, initial-scale=1.0' />
+  <title>Spending Tracker</title>
+  <script src='https://cdn.jsdelivr.net/npm/chart.js'></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, Arial, sans-serif; background: #0f172a; color: #e2e8f0; padding: 24px; max-width: 860px; margin: 0 auto; }
+    h1 { margin-bottom: 4px; }
+    h2 { font-size: 15px; margin-bottom: 12px; }
+    .sub { color: #94a3b8; font-size: 13px; }
+    .card { background: #1e293b; border-radius: 12px; padding: 18px; margin-top: 16px; }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px; }
+    input, select { width: 100%; background: #0f172a; border: 1px solid #334155; color: #e2e8f0; padding: 9px 12px; border-radius: 8px; font-size: 14px; }
+    .full { grid-column: 1 / -1; }
+    button { background: #2563eb; color: #fff; border: 0; padding: 10px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    button:hover { background: #1d4ed8; }
+    .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .big { font-size: 24px; font-weight: 700; }
+    .progress { height: 10px; background: #334155; border-radius: 5px; overflow: hidden; margin-top: 10px; }
+    .progress span { display: block; height: 100%; width: 0; }
+    .budget-set { display: flex; gap: 8px; margin-top: 12px; }
+    .budget-set input { flex: 1; }
+    .budget-set button { white-space: nowrap; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 12px; text-align: left; font-size: 14px; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .del { background: #ef4444; padding: 6px 10px; font-size: 12px; }
+    .del:hover { background: #dc2626; }
+    .cat { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+    .bar { height: 8px; background: #334155; border-radius: 4px; overflow: hidden; margin-bottom: 12px; }
+    .bar span { display: block; height: 100%; background: #2563eb; }
+    .tag { background: #334155; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+    .period { display: flex; gap: 6px; margin-bottom: 12px; }
+    .period button { background: #0f172a; border: 1px solid #334155; color: #94a3b8; padding: 6px 12px; }
+    .period button.active { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .group { border: 1px solid #334155; border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+    .group-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; cursor: pointer; font-size: 14px; }
+    .group-head:hover { background: #243049; }
+    .ghead-right { font-weight: 600; }
+    .chev { display: inline-block; color: #94a3b8; margin-left: 6px; transition: transform .2s; }
+    .group.open .chev { transform: rotate(90deg); }
+    .group-body { display: none; border-top: 1px solid #334155; }
+    .group.open .group-body { display: block; }
+    .group-body td { border-bottom: 1px solid #243049; }
+  </style>
+</head>
+<body>
+  <h1>Spending Tracker</h1>
+  <p class='sub'>Catat pengeluaran, atur budget bulanan, dan pantau tren penggunaan</p>
+
+  <!-- Budget bulan ini -->
+  <div class='card'>
+    <h2>Budget Bulan Ini (<span id='monthLabel'></span>)</h2>
+    <div class='row'><span class='sub'>Budget</span><span class='big' id='budgetAmount'>Rp 0</span></div>
+    <div class='row'><span class='sub'>Terpakai</span><span id='budgetSpent'>Rp 0</span></div>
+    <div class='row'><span class='sub'>Sisa</span><span id='budgetRemaining'>Rp 0</span></div>
+    <div class='progress'><span id='budgetBar'></span></div>
+    <button id='editBudget' style='display:none; margin-top:12px; background:#334155;'>Ubah budget</button>
+    <form class='budget-set' id='budgetForm'>
+      <input type='number' id='budgetInput' min='0' step='any' placeholder='Isi budget bulan ini...' />
+      <button type='submit'>Simpan Budget</button>
+    </form>
+  </div>
+
+  <!-- Tambah pengeluaran -->
+  <div class='card'>
+    <h2>Tambah Pengeluaran</h2>
+    <form id='form'>
+      <div>
+        <label>Jumlah (Rp)</label>
+        <input type='number' id='amount' min='0' step='any' placeholder='50000' required />
+      </div>
+      <div>
+        <label>Kategori</label>
+        <select id='category'>
+          <option>Makan</option>
+          <option>Transport</option>
+          <option>Belanja</option>
+          <option>Tagihan</option>
+          <option>Hiburan</option>
+          <option>Lainnya</option>
+        </select>
+      </div>
+      <div class='full'>
+        <label>Keterangan</label>
+        <input type='text' id='description' placeholder='mis. makan siang' />
+      </div>
+      <div>
+        <label>Tanggal</label>
+        <input type='date' id='spentOn' required />
+      </div>
+      <div class='full'>
+        <button type='submit'>Tambah</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Grafik penggunaan -->
+  <div class='card'>
+    <h2>Grafik Penggunaan</h2>
+    <div class='period'>
+      <button data-period='daily' class='active'>Harian</button>
+      <button data-period='weekly'>Mingguan</button>
+      <button data-period='monthly'>Bulanan</button>
+    </div>
+    <canvas id='usageChart' height='120'></canvas>
+  </div>
+
+  <!-- Rincian kategori -->
+  <div class='card'>
+    <h2>Rincian per Kategori</h2>
+    <div id='summary'></div>
+  </div>
+
+  <!-- Daftar pengeluaran (kartu bisa di-expand) -->
+  <div class='card'>
+    <h2>Daftar Pengeluaran <span class='sub'>(mengikuti periode di grafik)</span></h2>
+    <div id='groups'></div>
+  </div>
+
+  <script>
+    let chart;
+    let allExpenses = [];
+    let currentPeriod = 'daily';
+
+    const rp = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+    const thisMonth = () => new Date().toISOString().slice(0, 7);
+
+    async function loadAll() {
+      allExpenses = await fetch('/api/expenses').then((r) => r.json());
+      const sum = await fetch('/api/summary').then((r) => r.json());
+      renderSummary(sum);
+      await loadBudget();
+      renderChart(currentPeriod);
+      renderGroups();
+    }
+
+    // ---- Budget ----
+    async function loadBudget() {
+      const month = thisMonth();
+      document.getElementById('monthLabel').textContent = month;
+      const data = await fetch('/api/budget?month=' + month).then((r) => r.json());
+      const amount = data.amount || 0;
+      const spent = allExpenses.filter((e) => (e.spent_on || '').toString().slice(0, 7) === month).reduce((s, e) => s + Number(e.amount), 0);
+      document.getElementById('budgetInput').value = amount || '';
+      document.getElementById('budgetAmount').textContent = rp(amount);
+      document.getElementById('budgetSpent').textContent = rp(spent);
+      const remaining = amount - spent;
+      const remEl = document.getElementById('budgetRemaining');
+      remEl.textContent = rp(remaining);
+      remEl.style.color = remaining < 0 ? '#ef4444' : '#22c55e';
+      const pct = amount ? Math.min(Math.round((spent / amount) * 100), 100) : 0;
+      const bar = document.getElementById('budgetBar');
+      bar.style.width = pct + '%';
+      bar.style.background = pct >= 100 ? '#ef4444' : pct >= 80 ? '#f59e0b' : '#22c55e';
+      const hasBudget = amount > 0;
+      document.getElementById('budgetForm').style.display = hasBudget ? 'none' : 'flex';
+      document.getElementById('editBudget').style.display = hasBudget ? 'inline-block' : 'none';
+    }
+
+    document.getElementById('budgetForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const amount = document.getElementById('budgetInput').value;
+      await fetch('/api/budget', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ month: thisMonth(), amount: Number(amount) }) });
+      loadBudget();
+    });
+
+    document.getElementById('editBudget').addEventListener('click', () => {
+      document.getElementById('budgetForm').style.display = 'flex';
+      document.getElementById('editBudget').style.display = 'none';
+    });
+
+    // ---- Tambah pengeluaran ----
+    document.getElementById('form').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const body = { amount: document.getElementById('amount').value, category: document.getElementById('category').value, description: document.getElementById('description').value, spentOn: document.getElementById('spentOn').value };
+      await fetch('/api/expenses', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      ev.target.reset();
+      document.getElementById('spentOn').valueAsDate = new Date();
+      loadAll();
+    });
+
+    async function removeExpense(id) {
+      await fetch('/api/expenses/' + id, { method: 'DELETE' });
+      loadAll();
+    }
+
+    // ---- Rincian kategori ----
+    function renderSummary(sum) {
+      const cats = Object.entries(sum.byCategory || {}).sort((a, b) => b[1] - a[1]);
+      const max = cats.length ? cats[0][1] : 1;
+      document.getElementById('summary').innerHTML = cats.length === 0 ? `<span class='sub'>Belum ada data.</span>` : cats.map(([name, val]) => { const pct = Math.round((val / max) * 100); return `<div class='cat'><span>${name}</span><span>${rp(val)}</span></div><div class='bar'><span style='width:${pct}%'></span></div>`; }).join('');
+    }
+
+    // ---- Pengelompokan (harian/mingguan/bulanan) ----
+    function dateFromIso(iso) { const p = iso.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+    function fmtKey(d) { const mm = String(d.getMonth() + 1).padStart(2, '0'); const dd = String(d.getDate()).padStart(2, '0'); return d.getFullYear() + '-' + mm + '-' + dd; }
+    function weekStart(iso) { const d = dateFromIso(iso); const day = (d.getDay() + 6) % 7; d.setDate(d.getDate() - day); return fmtKey(d); }
+    function groupLabel(period, key) {
+      if (period === 'monthly') { const p = key.split('-').map(Number); return new Date(p[0], p[1] - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }); }
+      if (period === 'weekly') { const start = dateFromIso(key); const end = new Date(start); end.setDate(start.getDate() + 6); const f = (d) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' }); return 'Pekan ' + f(start) + ' - ' + f(end); }
+      return dateFromIso(key).toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function groupExpenses(period) {
+      const groups = {};
+      allExpenses.forEach((e) => {
+        const iso = (e.spent_on || '').toString().slice(0, 10);
+        const key = period === 'daily' ? iso : period === 'monthly' ? iso.slice(0, 7) : weekStart(iso);
+        (groups[key] = groups[key] || []).push(e);
+      });
+      return Object.keys(groups).sort().reverse().map((k) => ({ key: k, label: groupLabel(period, k), total: groups[k].reduce((s, e) => s + Number(e.amount), 0), items: groups[k] }));
+    }
+
+    function renderGroups() {
+      const groups = groupExpenses(currentPeriod);
+      const el = document.getElementById('groups');
+      if (groups.length === 0) { el.innerHTML = `<p class='sub'>Belum ada pengeluaran.</p>`; return; }
+      el.innerHTML = groups.map((g) => {
+        const rows = g.items.map((e) => `<tr><td class='sub'>${(e.spent_on || '').toString().slice(0, 10)}</td><td><span class='tag'>${e.category}</span></td><td>${e.description || '-'}</td><td class='num'>${rp(e.amount)}</td><td class='num'><button class='del' data-id='${e.id}'>Hapus</button></td></tr>`).join('');
+        return `<div class='group'><div class='group-head'><span>${g.label}</span><span class='ghead-right'>${rp(g.total)} <span class='chev'>&#9656;</span></span></div><div class='group-body'><table><tbody>${rows}</tbody></table></div></div>`;
+      }).join('');
+      el.querySelectorAll('.group-head').forEach((h) => h.addEventListener('click', () => h.parentElement.classList.toggle('open')));
+      el.querySelectorAll('.del').forEach((b) => b.addEventListener('click', (ev) => { ev.stopPropagation(); removeExpense(b.getAttribute('data-id')); }));
+    }
+
+    // ---- Grafik (line chart) ----
+    function aggregate(period) {
+      const map = {};
+      allExpenses.forEach((e) => {
+        const iso = (e.spent_on || '').toString().slice(0, 10);
+        const key = period === 'daily' ? iso : period === 'monthly' ? iso.slice(0, 7) : weekStart(iso);
+        map[key] = (map[key] || 0) + Number(e.amount);
+      });
+      const limit = period === 'daily' ? 30 : period === 'weekly' ? 8 : 12;
+      const keys = Object.keys(map).sort().slice(-limit);
+      return { labels: keys, values: keys.map((k) => map[k]) };
+    }
+
+    function renderChart(period) {
+      const agg = aggregate(period);
+      const ctx = document.getElementById('usageChart');
+      if (chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: agg.labels, datasets: [{ label: 'Pengeluaran', data: agg.values, borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.15)', fill: true, tension: 0.3, pointRadius: 3, pointBackgroundColor: '#2563eb' }] },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#94a3b8', maxRotation: 0, autoSkip: true }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: '#94a3b8', callback: (v) => 'Rp ' + Number(v).toLocaleString('id-ID') }, grid: { color: '#334155' } } } },
+      });
+    }
+
+    function selectPeriod(period) {
+      currentPeriod = period;
+      document.querySelectorAll('.period button').forEach((b) => b.classList.toggle('active', b.getAttribute('data-period') === period));
+      renderChart(period);
+      renderGroups();
+    }
+
+    document.querySelectorAll('.period button').forEach((b) => b.addEventListener('click', () => selectPeriod(b.getAttribute('data-period'))));
+
+    document.getElementById('spentOn').valueAsDate = new Date();
+    loadAll();
+  </script>
+</body>
+</html>
